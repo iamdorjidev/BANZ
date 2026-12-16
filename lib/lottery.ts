@@ -14,6 +14,8 @@ async function db(): Promise<D1Database | null> {
   const d = await membersDb();
   if (d && !ready.has(d)) {
     for (const sql of TABLES) await d.prepare(sql).run();
+    // Test entries (for practice runs) have a name here instead of a member record.
+    await d.prepare("ALTER TABLE lottery_entries ADD COLUMN test_name TEXT").run().catch(() => {});
     ready.add(d);
   }
   return d;
@@ -26,8 +28,8 @@ export function parseMemberNo(input: string): number | null {
   return Number.isInteger(n) && n > 0 ? n : null;
 }
 
-type Row = { member_id: number; first_name: string | null; name: string };
-const firstName = (r: Row) => r.first_name || r.name.split(" ")[0];
+type Row = { member_id: number; first_name: string | null; name: string | null; test_name?: string | null };
+const firstName = (r: Row) => r.test_name || r.first_name || (r.name ?? "").split(" ")[0];
 
 export type Entrant = { id: number; first: string };
 export type Draw = { place: number; id: number; first: string; drawnAt: string };
@@ -55,12 +57,12 @@ export async function lotteryState(): Promise<LotteryState> {
   if (!d) return { connected: false, entries: [], draws: [] };
   const entries = (
     await d
-      .prepare("SELECT e.member_id, m.first_name, m.name FROM lottery_entries e JOIN members m ON m.id = e.member_id ORDER BY e.entered_at, e.member_id")
+      .prepare("SELECT e.member_id, e.test_name, m.first_name, m.name FROM lottery_entries e LEFT JOIN members m ON m.id = e.member_id WHERE m.id IS NOT NULL OR e.test_name IS NOT NULL ORDER BY e.entered_at, e.member_id")
       .all<Row>()
   ).results.map((r) => ({ id: r.member_id, first: firstName(r) }));
   const draws = (
     await d
-      .prepare("SELECT d.place, d.member_id, d.drawn_at, m.first_name, m.name FROM lottery_draws d JOIN members m ON m.id = d.member_id ORDER BY d.drawn_at, d.place DESC")
+      .prepare("SELECT d.place, d.member_id, d.drawn_at, e.test_name, m.first_name, m.name FROM lottery_draws d LEFT JOIN lottery_entries e ON e.member_id = d.member_id LEFT JOIN members m ON m.id = d.member_id ORDER BY d.drawn_at, d.place DESC")
       .all<Row & { place: number; drawn_at: string }>()
   ).results.map((r) => ({ place: r.place, id: r.member_id, first: firstName(r), drawnAt: r.drawn_at }));
   return { connected: true, entries, draws };
@@ -96,4 +98,39 @@ export async function resetLottery() {
   if (!d) return;
   await d.prepare("DELETE FROM lottery_draws").run();
   await d.prepare("DELETE FROM lottery_entries").run();
+}
+
+/* ---- Practice runs ---- */
+
+const TEST_FROM = 90001; // far above real member numbers
+const TEST_NAMES = ["Pema", "Karma", "Sonam", "Tashi", "Dorji", "Tshering", "Dechen", "Kinley", "Ugyen", "Jigme", "Namgay", "Choki", "Yeshey", "Wangmo", "Phuntsho", "Sangay", "Lhamo", "Tandin", "Rinzin", "Chimi", "Nima", "Dawa", "Passang", "Kezang", "Thinley", "Deki", "Norbu", "Zangmo", "Leki", "Gyeltshen"];
+
+/** Adds pretend entrants (BANZ-90001 and up, marked "(test)") so the wheel can be tried. */
+export async function addTestEntries(count = 82) {
+  const d = await db();
+  if (!d) return 0;
+  let added = 0;
+  for (let i = 0; i < count; i++) {
+    const id = TEST_FROM + i;
+    const res = await d
+      .prepare("INSERT OR IGNORE INTO lottery_entries (member_id, test_name) VALUES (?, ?)")
+      .bind(id, `${TEST_NAMES[i % TEST_NAMES.length]} (test)`)
+      .run();
+    added += res.meta.changes ? 1 : 0;
+  }
+  return added;
+}
+
+/** Removes every test entrant, and any prize a test entrant won. Real entries are kept. */
+export async function removeTestEntries() {
+  const d = await db();
+  if (!d) return;
+  await d.prepare("DELETE FROM lottery_draws WHERE member_id IN (SELECT member_id FROM lottery_entries WHERE test_name IS NOT NULL)").run();
+  await d.prepare("DELETE FROM lottery_entries WHERE test_name IS NOT NULL").run();
+}
+
+export async function countTestEntries() {
+  const d = await db();
+  if (!d) return 0;
+  return Number((await d.prepare("SELECT count(*) AS n FROM lottery_entries WHERE test_name IS NOT NULL").first<{ n: number }>())?.n ?? 0);
 }

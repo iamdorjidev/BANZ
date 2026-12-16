@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { requireAdmin } from "@/lib/admin-auth";
-import { lotteryState, nextPlace } from "@/lib/lottery";
+import { countTestEntries, lotteryState, nextPlace } from "@/lib/lottery";
 import { memberNumber } from "@/lib/members";
 import { lottery } from "@/content/lottery";
-import { clearLottery } from "../actions";
+import { addLotteryTestData, clearLottery, removeLotteryTestData } from "../actions";
 import { DrawButton } from "@/components/DrawButton";
 
 export const metadata = { title: "Lucky draw" };
@@ -12,6 +12,7 @@ export default async function AdminLottery() {
   await requireAdmin();
   const { connected, entries, draws } = await lotteryState();
   const place = nextPlace(draws);
+  const tests = await countTestEntries();
   const left = entries.filter((e) => !draws.some((d) => d.id === e.id)).length;
 
   return (
@@ -65,6 +66,23 @@ export default async function AdminLottery() {
           ))}
         </ul>
       </details>
+
+      <div className="mt-10 rounded-2xl border-2 border-dashed border-saffron p-5">
+        <p className="font-semibold text-heading">Test data {tests > 0 && <span className="font-normal text-ink-soft">· {tests} test entries in the draw</span>}</p>
+        <p className="mt-1 text-[0.9375rem] text-ink-soft">
+          Adds 82 pretend entrants (BANZ-90001 and up, marked “(test)”) to try the wheel. Remove them before the real draw; real entries are kept.
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <form action={addLotteryTestData}>
+            <button className="rounded-full bg-saffron px-5 py-2 font-semibold text-maroon-deep hover:bg-gold">Add 82 test entries</button>
+          </form>
+          {tests > 0 && (
+            <form action={removeLotteryTestData}>
+              <button className="rounded-full border-[1.5px] border-maroon px-5 py-2 font-semibold text-heading hover:bg-maroon hover:text-on-dark">Remove test entries</button>
+            </form>
+          )}
+        </div>
+      </div>
 
       <form action={clearLottery} className="mt-10 rounded-2xl bg-sand p-5">
         <p className="font-semibold text-heading">Start again</p>

@@ -225,7 +225,7 @@ function Wheel({ entrants, rotation, winner, spinRef }: { entrants: Entrant[]; r
                     paintOrder="stroke"
                     style={{ fontFamily: "var(--font-sans)" }}
                   >
-                    {pad(e.id)}
+                    BANZ-{pad(e.id)}
                   </text>
                 );
               })}

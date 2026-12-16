@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { adminConfigured, endAdminSession, passwordOk, requireAdmin, startAdminSession } from "@/lib/admin-auth";
 import { getMember, memberNumber, membersWithoutEmail, removeMember, removeMessage, setIdVerified } from "@/lib/members";
 import { sendWelcome } from "@/lib/welcome";
-import { drawNext, resetLottery } from "@/lib/lottery";
+import { addTestEntries, drawNext, removeTestEntries, resetLottery } from "@/lib/lottery";
 import { lottery } from "@/content/lottery";
 
 export type LoginState = { error?: string; name?: string };
@@ -94,5 +94,17 @@ export async function clearLottery(form: FormData) {
   await requireAdmin();
   if (String(form.get("confirm") ?? "").trim().toUpperCase() !== "RESET") return;
   await resetLottery();
+  revalidatePath("/admin/lottery");
+}
+
+export async function addLotteryTestData() {
+  await requireAdmin();
+  await addTestEntries(82);
+  revalidatePath("/admin/lottery");
+}
+
+export async function removeLotteryTestData() {
+  await requireAdmin();
+  await removeTestEntries();
   revalidatePath("/admin/lottery");
 }
