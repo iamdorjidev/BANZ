@@ -33,7 +33,7 @@ const MESSAGES =
   "CREATE TABLE IF NOT EXISTS messages (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, email TEXT NOT NULL, message TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))";
 
 const ready = new WeakSet<D1Database>();
-async function db(): Promise<D1Database | null> {
+export async function db(): Promise<D1Database | null> {
   const d = database();
   if (d && !ready.has(d)) {
     await d.prepare(CREATE).run();

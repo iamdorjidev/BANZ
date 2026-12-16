@@ -30,6 +30,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
                   <Link href="/admin" className="rounded-full px-3 py-2 hover:bg-sand">Overview</Link>
                   <Link href="/admin/members" className="rounded-full px-3 py-2 hover:bg-sand">Members</Link>
                   <Link href="/admin/messages" className="rounded-full px-3 py-2 hover:bg-sand">Messages</Link>
+                  <Link href="/admin/lottery" className="rounded-full px-3 py-2 hover:bg-sand">Lucky draw</Link>
                 </>
               )}
               <Link href="/" className="rounded-full px-3 py-2 hover:bg-sand">View website</Link>

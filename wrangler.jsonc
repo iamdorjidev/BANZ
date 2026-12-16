@@ -28,6 +28,10 @@
     // Next.js image optimisation (AVIF/WebP, resized per screen) via Cloudflare Images.
     "binding": "IMAGES"
   },
+  // Keep the Variables set in the Cloudflare dashboard when a new version is
+  // deployed from GitHub (otherwise each deploy deletes them). Secrets are
+  // always kept.
+  "keep_vars": true,
   "observability": {
     "enabled": true
   }

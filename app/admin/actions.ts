@@ -3,8 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { adminConfigured, endAdminSession, passwordOk, requireAdmin, startAdminSession } from "@/lib/admin-auth";
-import { getMember, membersWithoutEmail, removeMember, removeMessage, setIdVerified } from "@/lib/members";
+import { getMember, memberNumber, membersWithoutEmail, removeMember, removeMessage, setIdVerified } from "@/lib/members";
 import { sendWelcome } from "@/lib/welcome";
+import { drawNext, resetLottery } from "@/lib/lottery";
+import { lottery } from "@/content/lottery";
 
 export type LoginState = { error?: string; name?: string };
 
@@ -73,4 +75,24 @@ export async function toggleIdVerified(form: FormData) {
   const id = Number(form.get("id"));
   if (Number.isInteger(id) && id > 0) await setIdVerified(id, form.get("verified") === "1");
   revalidatePath("/admin", "layout");
+}
+
+export type DrawState = { message?: string; error?: string };
+
+/** Draws the next prize (3rd, then 2nd, then 1st). The big screen picks it up and spins. */
+export async function drawPrize(): Promise<DrawState> {
+  await requireAdmin();
+  const r = await drawNext();
+  revalidatePath("/admin/lottery");
+  if (r.status === "drawn") return { message: `${lottery.prizeName[r.draw.place]}: ${memberNumber(r.draw.id)} · ${r.draw.first}` };
+  if (r.status === "done") return { error: "All three prizes have been drawn." };
+  if (r.status === "empty") return { error: "Nobody left in the draw who hasn't already won." };
+  return { error: "The database is not connected." };
+}
+
+export async function clearLottery(form: FormData) {
+  await requireAdmin();
+  if (String(form.get("confirm") ?? "").trim().toUpperCase() !== "RESET") return;
+  await resetLottery();
+  revalidatePath("/admin/lottery");
 }
