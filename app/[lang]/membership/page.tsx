@@ -10,6 +10,8 @@ import { idDocuments, memberNumber, nextMemberId } from "@/lib/members";
 import { Form } from "@/components/Form";
 import { Seal } from "@/components/Mark";
 import { Container, T } from "@/components/ui";
+import Image from "next/image";
+import quoteBanner from "@/public/images/national-day-address-quote.webp";
 
 export const metadata: Metadata = {
   title: "Membership",
@@ -44,6 +46,16 @@ export default async function MembershipPage({ params }: PageProps<"/[lang]/memb
 
   return (
     <>
+      {/* His Majesty's words, shown whole (the quote is part of the image). */}
+      <Image
+        src={quoteBanner}
+        alt="His Majesty King Jigme Khesar Namgyel Wangchuck speaking at the 116th National Day, with his words: “This is a mandate and opportunity for us all – the King, the government, and the people to join hands and work tirelessly to pave the road to the future. Let us work together with fearless determination to build an extraordinary legacy during my reign, and for the next generation.”"
+        priority
+        placeholder="blur"
+        sizes="100vw"
+        className="h-auto w-full"
+      />
+
       <section className="relative overflow-hidden bg-maroon text-on-dark">
         <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_left,rgb(248_196_87/0.22),transparent_55%)]" />
         <Container className="relative grid gap-10 py-10 md:py-14 lg:grid-cols-12 lg:gap-12 lg:py-16">
