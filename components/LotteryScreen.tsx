@@ -9,7 +9,9 @@ type Draw = { place: number; id: number; first: string; drawnAt: string };
 type State = { connected: boolean; entries: Entrant[]; draws: Draw[] };
 
 const SPIN_MS = 9000;
-const COLORS = ["#6a1f27", "#ef9d4b", "#45121a", "#f8c457"];
+// Painted-wheel colours from the design: maroon, teal, khaki gold, saffron yellow.
+const COLORS = ["#8a1f2c", "#2f8c99", "#c8a45c", "#e7b13a"];
+const label = (n: number) => `BANZ ${String(n).padStart(2, "0")}`;
 const pad = (n: number) => String(n).padStart(4, "0");
 
 /** Point on the wheel, angle in degrees clockwise from the top. */
@@ -18,49 +20,123 @@ const at = (deg: number, r: number) => {
   return `${(Math.sin(a) * r).toFixed(3)} ${(-Math.cos(a) * r).toFixed(3)}`;
 };
 
-function Wheel({ entrants, rotation }: { entrants: Entrant[]; rotation: number }) {
+const STUDS = Array.from({ length: 20 }, (_, i) => i * 18);
+
+/**
+ * A wooden prize wheel: carved header, brass studs on a fixed rim, painted
+ * slices that spin, an endless-knot hub and a gold pointer at the top.
+ */
+function Wheel({ entrants, rotation, winner }: { entrants: Entrant[]; rotation: number; winner?: number }) {
   const n = entrants.length;
   const step = 360 / Math.max(n, 1);
-  const font = Math.max(3, Math.min(9, 220 / Math.max(n, 1)));
+  const font = Math.max(2.6, Math.min(8, 300 / Math.max(n, 1)));
+  const R = 88;
   return (
-    <div className="relative aspect-square w-full">
-      {/* Pointer */}
-      <div className="absolute top-[-2%] left-1/2 z-10 h-0 w-0 -translate-x-1/2 border-x-[18px] border-t-[34px] border-x-transparent border-t-gold drop-shadow-lg" />
-      <svg
-        viewBox="-102 -102 204 204"
-        className="h-full w-full drop-shadow-2xl"
-        style={{ transform: `rotate(${rotation}deg)`, transition: `transform ${SPIN_MS}ms cubic-bezier(0.1, 0.75, 0.08, 1)` }}
-      >
-        <circle r="101" fill="#f8c457" />
-        {n === 0 && <circle r="98" fill="#45121a" />}
-        {n === 1 && <circle r="98" fill={COLORS[0]} />}
-        {n > 1 &&
-          entrants.map((e, i) => (
-            <path
-              key={e.id}
-              d={`M0 0 L${at(i * step, 98)} A98 98 0 ${step > 180 ? 1 : 0} 1 ${at((i + 1) * step, 98)} Z`}
-              fill={COLORS[i % (n % 4 === 1 ? 3 : 4)]}
-              stroke="#fbf4e8"
-              strokeWidth={n > 80 ? 0.2 : 0.5}
-            />
-          ))}
-        {n <= 150 &&
-          entrants.map((e, i) => (
-            <text
-              key={e.id}
-              transform={`rotate(${(i + 0.5) * step}) translate(0 -60) rotate(-90)`}
-              textAnchor="middle"
-              dominantBaseline="middle"
-              fontSize={font}
-              fontWeight={800}
-              fill={i % 4 === 1 || i % 4 === 3 ? "#45121a" : "#fbf4e8"}
-              style={{ fontFamily: "var(--font-sans)" }}
-            >
-              {pad(e.id)}
-            </text>
-          ))}
-        <circle r="14" fill="#fbf4e8" stroke="#f8c457" strokeWidth="3" />
+    <div className="mx-auto w-full">
+      {/* Carved header board */}
+      <div className="relative z-10 mx-auto -mb-[5%] w-[62%] rounded-t-[50%_40%] rounded-b-xl border-2 border-[#b98a3e] bg-[linear-gradient(180deg,#7a4524,#4a2412)] px-4 pt-3 pb-2 text-center shadow-xl">
+        <p className="font-display text-[clamp(1.5rem,3.4vw,3rem)] leading-none font-semibold tracking-wide text-[#f1cf7a] uppercase [text-shadow:0_2px_0_#2b1308]">
+          Lucky Draw
+        </p>
+        <p className="font-display text-[clamp(0.875rem,1.6vw,1.375rem)] tracking-[0.2em] text-[#f1cf7a]/90 uppercase">Spin to win</p>
+      </div>
+
+      <svg viewBox="-104 -108 208 212" className="w-full drop-shadow-[0_24px_30px_rgb(0_0_0/0.45)]" role="img" aria-label="Lucky draw wheel">
+        <defs>
+          <radialGradient id="wood" cx="40%" cy="35%" r="75%">
+            <stop offset="0" stopColor="#8a4f2a" />
+            <stop offset="0.7" stopColor="#5c2f17" />
+            <stop offset="1" stopColor="#3b1c0c" />
+          </radialGradient>
+          <radialGradient id="brass" cx="35%" cy="30%" r="70%">
+            <stop offset="0" stopColor="#fff1b8" />
+            <stop offset="0.45" stopColor="#d9ac4f" />
+            <stop offset="1" stopColor="#7d5a1d" />
+          </radialGradient>
+          <radialGradient id="sheen" cx="35%" cy="25%" r="80%">
+            <stop offset="0" stopColor="#fff" stopOpacity="0.18" />
+            <stop offset="0.6" stopColor="#fff" stopOpacity="0" />
+          </radialGradient>
+        </defs>
+
+        {/* Fixed wooden rim with brass studs */}
+        <circle r="101" fill="url(#wood)" />
+        <circle r="90.5" fill="none" stroke="#c9a04a" strokeWidth="1.2" />
+        {STUDS.map((d) => {
+          const [x, y] = at(d, 95.5).split(" ");
+          return <circle key={d} cx={x} cy={y} r="2.3" fill="url(#brass)" stroke="#5a3a10" strokeWidth="0.3" />;
+        })}
+
+        {/* The painted slices: this group spins */}
+        <g style={{ transform: `rotate(${rotation}deg)`, transformOrigin: "0px 0px", transition: `transform ${SPIN_MS}ms cubic-bezier(0.1, 0.75, 0.08, 1)` }}>
+          {n <= 1 && <circle r={R} fill={n ? COLORS[0] : "#3b1c0c"} />}
+          {n > 1 &&
+            entrants.map((e, i) => (
+              <path
+                key={e.id}
+                d={`M0 0 L${at(i * step, R)} A${R} ${R} 0 ${step > 180 ? 1 : 0} 1 ${at((i + 1) * step, R)} Z`}
+                fill={COLORS[i === n - 1 && n % 4 === 1 ? 2 : i % 4]}
+                stroke="#e9c77a"
+                strokeWidth={n > 80 ? 0.25 : 0.6}
+              />
+            ))}
+          {winner !== undefined &&
+            entrants.map((e, i) =>
+              e.id === winner && n > 1 ? (
+                <path
+                  key="win"
+                  d={`M0 0 L${at(i * step, R)} A${R} ${R} 0 ${step > 180 ? 1 : 0} 1 ${at((i + 1) * step, R)} Z`}
+                  fill="#fff3c4"
+                  fillOpacity="0.25"
+                  stroke="#fff1b8"
+                  strokeWidth="2"
+                  className="animate-pulse"
+                />
+              ) : null,
+            )}
+          {n <= 160 &&
+            entrants.map((e, i) => {
+              const mid = (i + 0.5) * step;
+              // Text runs along the slice, flipped on the left half so it is never upside down.
+              const left = mid > 180;
+              return (
+                <text
+                  key={e.id}
+                  transform={`rotate(${left ? mid + 90 : mid - 90})`}
+                  x={left ? -55 : 55}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  fontSize={font}
+                  fontWeight={800}
+                  letterSpacing="0.04em"
+                  fill="#fbf0d6"
+                  stroke="#3b1c0c"
+                  strokeWidth={font / 9}
+                  paintOrder="stroke"
+                  style={{ fontFamily: "var(--font-sans)" }}
+                >
+                  {label(e.id)}
+                </text>
+              );
+            })}
+          {/* Brass hub with an endless knot */}
+          <circle r="19" fill="url(#brass)" stroke="#6b4a14" strokeWidth="1" />
+          <g transform="rotate(45)" fill="none" stroke="#6b4a14" strokeWidth="1.6" strokeLinejoin="round">
+            <rect x="-9" y="-9" width="18" height="18" rx="1.5" />
+            <path d="M-9 -3 H9 M-9 3 H9 M-3 -9 V9 M3 -9 V9" />
+            <path d="M-9 -3 a3 3 0 0 1 0 6 M9 -3 a3 3 0 0 1 0 6 M-3 -9 a3 3 0 0 1 6 0 M-3 9 a3 3 0 0 0 6 0" />
+          </g>
+        </g>
+
+        <circle r="101" fill="url(#sheen)" pointerEvents="none" />
+
+        {/* Gold pointer */}
+        <path d="M-7 -107 H7 V-99 L0 -82 L-7 -99 Z" fill="url(#brass)" stroke="#5a3a10" strokeWidth="0.8" />
       </svg>
+
+      {/* Stand */}
+      <div className="mx-auto -mt-[2%] h-[clamp(1.25rem,3vw,2.5rem)] w-[46%] rounded-t-lg bg-[linear-gradient(180deg,#6e3b1d,#3b1c0c)] shadow-lg" />
+      <div className="mx-auto h-[clamp(0.75rem,1.6vw,1.25rem)] w-[62%] rounded-md bg-[linear-gradient(180deg,#5c2f17,#2b1308)] shadow-xl" />
     </div>
   );
 }
@@ -107,7 +183,9 @@ export function LotteryScreen() {
     if (spinning) return;
     const next = data.draws.find((d) => !shown.includes(d.place));
     if (!next) {
-      setWheel(data.entries.filter((e) => !data.draws.some((d) => d.id === e.id)));
+      // Before the first draw, show people joining live. After a draw, leave
+      // the wheel exactly as it stopped, with the winner under the pointer.
+      if (!data.draws.length) setWheel(data.entries);
       return;
     }
     // The wheel for this draw: everyone except earlier winners.
@@ -142,7 +220,7 @@ export function LotteryScreen() {
       <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgb(248_196_87/0.18),transparent_60%)]" />
 
       <div className="relative mx-auto w-full max-w-[min(80vh,720px)]">
-        <Wheel entrants={wheel} rotation={rotation} />
+        <Wheel entrants={wheel} rotation={rotation} winner={justWon?.id} />
       </div>
 
       <div className="relative">
