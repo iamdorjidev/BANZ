@@ -58,13 +58,13 @@ export const site = {
  * `position` chooses which part of the photo stays visible when it is
  * cropped to fit the screen ("50% 50%" = centre).
  */
-import heroPhoto from "@/public/images/Website_Banner_1920x640.png";
+import heroPhoto from "@/public/images/national-day-119-banner.jpg";
 import type { StaticImageData } from "next/image";
 
 export const heroImage: { src: StaticImageData | null; alt: Localized; position: string } = {
   src: heroPhoto,
   alt: {
-    en: "Happy Birthday Your Majesty! On the 71st Birth Anniversary of His Majesty the Fourth Druk Gyalpo, Jigme Singye Wangchuck, the Bhutanese Association of New Zealand offers its deepest reverence, gratitude and heartfelt prayers for His Majesty's good health, well-being and long life.",
+    en: "Celebrating the 119th National Day of Bhutan — Pelden Drukpa Gyalo. Portraits of the Wangchuck dynasty before the white dragon of the national flag, with the Bhutanese Association of New Zealand seal and the words Tashi Delek.",
   },
   position: "45% 55%",
 };
