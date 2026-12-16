@@ -145,17 +145,43 @@ function cheer(ctx: AudioContext, seconds = 5) {
   }
 }
 
-/** The laptop reads the winner out loud. */
-function announce(text: string) {
-  try {
-    const u = new SpeechSynthesisUtterance(text);
-    u.rate = 0.95;
-    u.pitch = 1.05;
-    u.volume = 1;
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(u);
-  } catch {
-    /* no voice available on this device */
+/** A crowd going "woooo!": many voices on an "oo" vowel, rising together and holding. */
+function wooo(ctx: AudioContext, seconds = 3) {
+  const t = ctx.currentTime + 0.15;
+  for (let i = 0; i < 22; i++) {
+    const s = t + Math.random() * 0.35;
+    const base = 180 + Math.random() * 320;
+    const o = ctx.createOscillator();
+    o.type = "sawtooth";
+    o.frequency.setValueAtTime(base * 0.8, s);
+    o.frequency.linearRampToValueAtTime(base * 1.6, s + 0.45);
+    o.frequency.linearRampToValueAtTime(base * 1.45, s + seconds);
+    const vib = ctx.createOscillator();
+    const vg = ctx.createGain();
+    vib.frequency.value = 5 + Math.random() * 2;
+    vg.gain.value = base * 0.03;
+    vib.connect(vg).connect(o.frequency);
+    // "oo" vowel: two formants, low and soft.
+    const f1 = ctx.createBiquadFilter();
+    f1.type = "bandpass";
+    f1.frequency.value = 330;
+    f1.Q.value = 4;
+    const f2 = ctx.createBiquadFilter();
+    f2.type = "bandpass";
+    f2.frequency.value = 800;
+    f2.Q.value = 5;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, s);
+    g.gain.exponentialRampToValueAtTime(0.09, s + 0.3);
+    g.gain.setValueAtTime(0.09, s + seconds - 0.8);
+    g.gain.exponentialRampToValueAtTime(0.0001, s + seconds);
+    o.connect(f1).connect(g);
+    o.connect(f2).connect(g);
+    g.connect(ctx.destination);
+    o.start(s);
+    vib.start(s);
+    o.stop(s + seconds + 0.1);
+    vib.stop(s + seconds + 0.1);
   }
 }
 
@@ -341,12 +367,16 @@ export function LotteryScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, spinning]);
 
-  // The celebration overlay stays up for a few seconds, then the board shows.
+  // The winner stays on screen until closed (✕ or Esc), or until the next prize starts spinning.
   useEffect(() => {
     if (!party) return;
-    const t = setTimeout(() => setParty(null), 8000);
-    return () => clearTimeout(t);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setParty(null);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, [party]);
+  useEffect(() => {
+    if (spinning) setParty(null);
+  }, [spinning]);
 
   // When the wheel stops, reveal the winner.
   useEffect(() => {
@@ -359,8 +389,7 @@ export function LotteryScreen() {
         blast(ctx);
         fanfare(ctx);
         cheer(ctx);
-        const prize = lottery.prizeName[spinning.place];
-        setTimeout(() => announce(`Congratulations! The ${prize} goes to BANZ ${spinning.id}, ${spinning.first}!`), 1300);
+        wooo(ctx);
       }
       setSpinning(null);
     }, SPIN_MS + 400);
@@ -372,7 +401,7 @@ export function LotteryScreen() {
 
   return (
     <main className="relative grid min-h-dvh gap-6 bg-[#f8f2e6] p-6 text-ink lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-center lg:gap-12 lg:p-10">
-      {party && <Celebration prize={lottery.prizeName[party.place]} number={`BANZ-${pad(party.id)}`} name={party.first} />}
+      {party && <Celebration prize={lottery.prizeName[party.place]} number={`BANZ-${pad(party.id)}`} name={party.first} onClose={() => setParty(null)} />}
       {!soundOn && (
         <button
           onClick={enableSound}

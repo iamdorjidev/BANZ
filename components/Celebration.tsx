@@ -96,7 +96,7 @@ function Confetti({ duration = 7000 }: { duration?: number }) {
 }
 
 /** Full-screen winner announcement with shining rays, sparkles and confetti. */
-export function Celebration({ prize, number, name }: { prize: string; number: string; name: string }) {
+export function Celebration({ prize, number, name, onClose }: { prize: string; number: string; name: string; onClose: () => void }) {
   return (
     <div role="alert" className="fixed inset-0 z-30 flex items-center justify-center overflow-hidden bg-maroon-deep/70 backdrop-blur-[2px] [animation:celebrate-in_400ms_ease-out]">
       {/* Shining rays */}
@@ -114,6 +114,14 @@ export function Celebration({ prize, number, name }: { prize: string; number: st
       </div>
 
       <Confetti />
+
+      <button
+        onClick={onClose}
+        aria-label="Close"
+        className="absolute top-5 right-5 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-cream text-[1.75rem] font-bold text-heading shadow-xl ring-4 ring-gold hover:bg-gold"
+      >
+        ✕
+      </button>
 
       <style>{`
         @keyframes celebrate-in { from { opacity: 0 } to { opacity: 1 } }

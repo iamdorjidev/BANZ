@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 export default function DrawLayout({ children }: LayoutProps<"/draw">) {
   return (
     <html lang="en" className={fontVariables}>
-      <body className="min-h-dvh overflow-hidden bg-[#f8f2e6] text-ink antialiased">{children}</body>
+      <body className="min-h-dvh overflow-x-hidden bg-[#f8f2e6] text-ink antialiased">{children}</body>
     </html>
   );
 }

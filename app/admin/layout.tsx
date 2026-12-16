@@ -19,12 +19,12 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
     <html lang="en" className={fontVariables}>
       <body className="min-h-dvh bg-cream text-ink antialiased">
         <header className="border-b border-line">
-          <div className="mx-auto flex max-w-[1240px] items-center justify-between gap-4 px-6 py-3">
+          <div className="mx-auto flex max-w-[1240px] flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
             <Link href="/admin" className="flex items-center gap-3">
               <Seal size={44} className="h-11 w-11" />
               <span className="font-display text-[1.25rem] text-heading">Member register</span>
             </Link>
-            <nav className="flex items-center gap-3 text-[0.9375rem] font-medium">
+            <nav className="flex flex-wrap items-center gap-1 text-[0.9375rem] font-medium sm:gap-3">
               {name && (
                 <>
                   <Link href="/admin" className="rounded-full px-3 py-2 hover:bg-sand">Overview</Link>
