@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type Ref } from "react";
 import { lottery } from "@/content/lottery";
 import { Seal } from "./Mark";
+import { Celebration } from "./Celebration";
 
 type Entrant = { id: number; first: string };
 type Draw = { place: number; id: number; first: string; drawnAt: string };
@@ -44,63 +45,195 @@ function spinMusic(ctx: AudioContext, ms: number) {
   }
 }
 
+
+/* ---- Celebration sounds ---- */
+let noiseBuf: AudioBuffer | null = null;
+function noise(ctx: AudioContext) {
+  if (!noiseBuf || noiseBuf.sampleRate !== ctx.sampleRate) {
+    noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  const src = ctx.createBufferSource();
+  src.buffer = noiseBuf;
+  src.loop = true;
+  return src;
+}
+
+/** A filtered burst of noise: claps, pops, the crack of the blast. */
+function burst(ctx: AudioContext, start: number, dur: number, vol: number, type: BiquadFilterType, freq: number, q = 1) {
+  const src = noise(ctx);
+  const f = ctx.createBiquadFilter();
+  f.type = type;
+  f.frequency.value = freq;
+  f.Q.value = q;
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(vol, start);
+  g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+  src.connect(f).connect(g).connect(ctx.destination);
+  src.start(start, Math.random());
+  src.stop(start + dur + 0.05);
+}
+
+/** Party-popper blast: a deep boom, a crack, and a few popper pops. */
+function blast(ctx: AudioContext) {
+  const t = ctx.currentTime + 0.02;
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.frequency.setValueAtTime(140, t);
+  o.frequency.exponentialRampToValueAtTime(38, t + 0.7);
+  g.gain.setValueAtTime(0.9, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
+  o.connect(g).connect(ctx.destination);
+  o.start(t);
+  o.stop(t + 1);
+  burst(ctx, t, 0.5, 0.7, "lowpass", 1800);
+  [0.05, 0.18, 0.3, 1.4, 1.5].forEach((d) => burst(ctx, t + d, 0.09, 0.5, "highpass", 2500));
+}
+
+/** A crowd cheering: whoops, a roar, and applause. */
+function cheer(ctx: AudioContext, seconds = 5) {
+  const t = ctx.currentTime + 0.1;
+  const end = t + seconds;
+  // Roar of the crowd: band-limited noise that swells and fades.
+  const roar = noise(ctx);
+  const bp = ctx.createBiquadFilter();
+  bp.type = "bandpass";
+  bp.frequency.value = 900;
+  bp.Q.value = 0.7;
+  const rg = ctx.createGain();
+  rg.gain.setValueAtTime(0.0001, t);
+  rg.gain.exponentialRampToValueAtTime(0.35, t + 0.4);
+  rg.gain.setValueAtTime(0.35, end - 1.5);
+  rg.gain.exponentialRampToValueAtTime(0.0001, end);
+  roar.connect(bp).connect(rg).connect(ctx.destination);
+  roar.start(t);
+  roar.stop(end + 0.1);
+  // "Woo!" voices: rising vocal tones through a vowel-like filter.
+  for (let i = 0; i < 14; i++) {
+    const s = t + Math.random() * (seconds - 1.5);
+    const base = 220 + Math.random() * 260;
+    const o = ctx.createOscillator();
+    o.type = "sawtooth";
+    o.frequency.setValueAtTime(base, s);
+    o.frequency.linearRampToValueAtTime(base * 1.9, s + 0.25);
+    o.frequency.linearRampToValueAtTime(base * 1.5, s + 0.8);
+    const vib = ctx.createOscillator();
+    const vg = ctx.createGain();
+    vib.frequency.value = 6;
+    vg.gain.value = 12;
+    vib.connect(vg).connect(o.frequency);
+    const f = ctx.createBiquadFilter();
+    f.type = "bandpass";
+    f.frequency.value = 900;
+    f.Q.value = 3;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, s);
+    g.gain.exponentialRampToValueAtTime(0.06, s + 0.08);
+    g.gain.exponentialRampToValueAtTime(0.0001, s + 0.9);
+    o.connect(f).connect(g).connect(ctx.destination);
+    o.start(s);
+    vib.start(s);
+    o.stop(s + 1);
+    vib.stop(s + 1);
+  }
+  // Applause: hundreds of short claps.
+  for (let i = 0; i < 380; i++) {
+    const s = t + Math.random() * seconds;
+    const fadeOut = Math.max(0.15, 1 - (s - t) / seconds);
+    burst(ctx, s, 0.03, 0.12 * fadeOut, "bandpass", 1200 + Math.random() * 1600, 1.2);
+  }
+}
+
+/** The laptop reads the winner out loud. */
+function announce(text: string) {
+  try {
+    const u = new SpeechSynthesisUtterance(text);
+    u.rate = 0.95;
+    u.pitch = 1.05;
+    u.volume = 1;
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(u);
+  } catch {
+    /* no voice available on this device */
+  }
+}
+
 /** Celebration when the winner is revealed. */
 function fanfare(ctx: AudioContext) {
   const t = ctx.currentTime + 0.05;
   [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => note(ctx, f, t + i * 0.12, 0.3, 0.13));
   [523.25, 659.25, 783.99, 1046.5].forEach((f) => note(ctx, f, t + 0.55, 1.4, 0.09, "sawtooth"));
 }
-const COLORS = ["#6a1f27", "#ef9d4b", "#45121a", "#f8c457"];
+// Slice colours taken from the wheel design.
+const COLORS = ["#6e1530", "#2f9488", "#f0b72f", "#f2683f", "#c8203a"];
 const pad = (n: number) => String(n).padStart(4, "0");
+
+// Where the slices sit inside the 1024px frame image (measured from the artwork).
+const CX = 512;
+const CY = 573;
+const R_IN = 104;
+const R_OUT = 332;
 
 /** Point on the wheel, angle in degrees clockwise from the top. */
 const at = (deg: number, r: number) => {
   const a = (deg * Math.PI) / 180;
-  return `${(Math.sin(a) * r).toFixed(3)} ${(-Math.cos(a) * r).toFixed(3)}`;
+  return `${(Math.sin(a) * r).toFixed(2)} ${(-Math.cos(a) * r).toFixed(2)}`;
 };
 
+/**
+ * The "Who is the lucky winner?" artwork as a fixed frame, with the slice area
+ * cut out. It starts empty, and each member who enters adds a coloured slice
+ * underneath; only the slices spin.
+ */
 function Wheel({ entrants, rotation, winner, spinRef }: { entrants: Entrant[]; rotation: number; winner?: number; spinRef?: Ref<SVGGElement> }) {
   const n = entrants.length;
   const step = 360 / Math.max(n, 1);
-  const font = Math.max(3, Math.min(9, 220 / Math.max(n, 1)));
-  const slice = (i: number) => `M0 0 L${at(i * step, 98)} A98 98 0 ${step > 180 ? 1 : 0} 1 ${at((i + 1) * step, 98)} Z`;
+  const font = Math.max(9, Math.min(34, 1100 / Math.max(n, 1)));
+  const slice = (i: number) =>
+    `M${at(i * step, R_IN)} L${at(i * step, R_OUT)} A${R_OUT} ${R_OUT} 0 ${step > 180 ? 1 : 0} 1 ${at((i + 1) * step, R_OUT)} L${at((i + 1) * step, R_IN)} A${R_IN} ${R_IN} 0 ${step > 180 ? 1 : 0} 0 ${at(i * step, R_IN)} Z`;
+  const color = (i: number) => COLORS[i === n - 1 && n % COLORS.length === 1 ? 2 : i % COLORS.length];
   return (
     <div className="relative aspect-square w-full">
-      {/* Pointer */}
-      <div className="absolute top-[-2%] left-1/2 z-10 h-0 w-0 -translate-x-1/2 border-x-[18px] border-t-[34px] border-x-transparent border-t-gold drop-shadow-lg" />
-      <svg viewBox="-102 -102 204 204" className="h-full w-full drop-shadow-2xl">
-        <g ref={spinRef} style={{ transform: `rotate(${rotation}deg)`, transformOrigin: "0px 0px", transition: `transform ${SPIN_MS}ms cubic-bezier(0.1, 0.75, 0.08, 1)` }}>
-          <circle r="101" fill="#f8c457" />
-          {n === 0 && <circle r="98" fill="#45121a" />}
-          {n === 1 && <circle r="98" fill={COLORS[0]} />}
-          {n > 1 &&
-            entrants.map((e, i) => (
-              <path key={e.id} d={slice(i)} fill={COLORS[i % (n % 4 === 1 ? 3 : 4)]} stroke="#fbf4e8" strokeWidth={n > 80 ? 0.2 : 0.5} />
-            ))}
-          {n > 1 &&
-            entrants.map((e, i) =>
-              e.id === winner ? (
-                <path key="win" d={slice(i)} fill="#fff3c4" fillOpacity="0.3" stroke="#fff1b8" strokeWidth="2" className="animate-pulse" />
-              ) : null,
-            )}
-          {n <= 150 &&
-            entrants.map((e, i) => (
-              <text
-                key={e.id}
-                transform={`rotate(${(i + 0.5) * step}) translate(0 -60) rotate(-90)`}
-                textAnchor="middle"
-                dominantBaseline="middle"
-                fontSize={font}
-                fontWeight={800}
-                fill={i % 4 === 1 || i % 4 === 3 ? "#45121a" : "#fbf4e8"}
-                style={{ fontFamily: "var(--font-sans)" }}
-              >
-                {pad(e.id)}
-              </text>
-            ))}
-          <circle r="14" fill="#fbf4e8" stroke="#f8c457" strokeWidth="3" />
+      <svg viewBox="0 0 1024 1024" className="absolute inset-0 h-full w-full" aria-hidden>
+        <g transform={`translate(${CX} ${CY})`}>
+          <circle r={R_OUT} fill="#f8f2e6" />
+          <g ref={spinRef} style={{ transform: `rotate(${rotation}deg)`, transformOrigin: "0px 0px", transition: `transform ${SPIN_MS}ms cubic-bezier(0.1, 0.75, 0.08, 1)` }}>
+            {n === 1 && <circle r={R_OUT} fill={COLORS[0]} />}
+            {n > 1 && entrants.map((e, i) => <path key={e.id} d={slice(i)} fill={color(i)} stroke="#f6dfa0" strokeWidth={n > 80 ? 1 : 3} />)}
+            {n > 1 &&
+              entrants.map((e, i) =>
+                e.id === winner ? <path key="win" d={slice(i)} fill="#fff6d0" fillOpacity="0.35" stroke="#fff1b8" strokeWidth="8" className="animate-pulse" /> : null,
+              )}
+            {n > 0 &&
+              n <= 180 &&
+              entrants.map((e, i) => {
+                const mid = (i + 0.5) * step;
+                const left = mid > 180; // flip so labels are never upside down
+                return (
+                  <text
+                    key={e.id}
+                    transform={`rotate(${left ? mid + 90 : mid - 90})`}
+                    x={left ? -(R_IN + R_OUT) / 2 : (R_IN + R_OUT) / 2}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    fontSize={font}
+                    fontWeight={800}
+                    fill="#fffaf0"
+                    stroke="#3a0d18"
+                    strokeWidth={font / 7}
+                    paintOrder="stroke"
+                    style={{ fontFamily: "var(--font-sans)" }}
+                  >
+                    {pad(e.id)}
+                  </text>
+                );
+              })}
+          </g>
         </g>
       </svg>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/images/lottery-wheel-frame.png" alt="Who is the lucky winner? Spin to win." className="pointer-events-none absolute inset-0 h-full w-full select-none" />
     </div>
   );
 }
@@ -119,6 +252,7 @@ export function LotteryScreen() {
   const audio = useRef<AudioContext | null>(null);
   const spinG = useRef<SVGGElement>(null);
   const [soundOn, setSoundOn] = useState(false);
+  const [party, setParty] = useState<Draw | null>(null);
 
   const enableSound = async () => {
     audio.current ??= new AudioContext();
@@ -207,12 +341,27 @@ export function LotteryScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, spinning]);
 
+  // The celebration overlay stays up for a few seconds, then the board shows.
+  useEffect(() => {
+    if (!party) return;
+    const t = setTimeout(() => setParty(null), 8000);
+    return () => clearTimeout(t);
+  }, [party]);
+
   // When the wheel stops, reveal the winner.
   useEffect(() => {
     if (!spinning) return;
     const t = setTimeout(() => {
       setShown((s) => [...s, spinning.place]);
-      if (audio.current && soundOn) fanfare(audio.current);
+      setParty(spinning);
+      const ctx = audio.current;
+      if (ctx && soundOn) {
+        blast(ctx);
+        fanfare(ctx);
+        cheer(ctx);
+        const prize = lottery.prizeName[spinning.place];
+        setTimeout(() => announce(`Congratulations! The ${prize} goes to BANZ ${spinning.id}, ${spinning.first}!`), 1300);
+      }
       setSpinning(null);
     }, SPIN_MS + 400);
     return () => clearTimeout(t);
@@ -222,7 +371,8 @@ export function LotteryScreen() {
   const justWon = spinning ? null : data?.draws.filter((d) => shown.includes(d.place)).at(-1);
 
   return (
-    <main className="relative grid min-h-dvh gap-6 p-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-center lg:gap-12 lg:p-12">
+    <main className="relative grid min-h-dvh gap-6 bg-[#f8f2e6] p-6 text-ink lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:items-center lg:gap-12 lg:p-10">
+      {party && <Celebration prize={lottery.prizeName[party.place]} number={`BANZ-${pad(party.id)}`} name={party.first} />}
       {!soundOn && (
         <button
           onClick={enableSound}
@@ -231,35 +381,34 @@ export function LotteryScreen() {
           🔊 Sound on
         </button>
       )}
-      <div aria-hidden className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgb(248_196_87/0.18),transparent_60%)]" />
-
-      <div className="relative mx-auto w-full max-w-[min(80vh,720px)]">
+      
+      <div className="relative mx-auto w-full max-w-[min(94vh,860px)]">
         <Wheel entrants={wheel} rotation={rotation} winner={justWon?.id} spinRef={spinG} />
       </div>
 
       <div className="relative">
         <div className="flex items-center gap-4">
           <Seal size={72} className="h-16 w-16 rounded-full ring-2 ring-gold/70" />
-          <p className="text-[1.125rem] text-gold">{lottery.occasion}</p>
+          <p className="text-[1.125rem] font-semibold text-saffron-ink">{lottery.occasion}</p>
         </div>
-        <h1 className="mt-4 font-sans text-[clamp(2.5rem,5vw,4.5rem)] leading-[0.95] font-black uppercase italic">{lottery.title}</h1>
-        <p className="mt-3 text-[1.25rem] text-on-dark/80">
+        <h1 className="mt-4 font-sans text-[clamp(2.5rem,5vw,4.5rem)] leading-[0.95] font-black uppercase italic text-heading">{lottery.title}</h1>
+        <p className="mt-3 text-[1.25rem] text-ink-soft">
           {data ? `${data.entries.length} member${data.entries.length === 1 ? "" : "s"} in the draw` : "Connecting…"}
         </p>
 
         <div aria-live="polite" className="mt-8 min-h-28">
           {spinning ? (
-            <p className="animate-pulse font-sans text-[clamp(2rem,4vw,3.25rem)] font-black uppercase italic text-gold">
+            <p className="animate-pulse font-sans text-[clamp(2rem,4vw,3.25rem)] font-black uppercase italic text-saffron-ink">
               Drawing the {lottery.prizeName[spinning.place]}…
             </p>
           ) : justWon ? (
             <div>
-              <p className="text-[1.25rem] font-semibold text-gold">{lottery.prizeName[justWon.place]} goes to</p>
-              <p className="font-mono text-[clamp(3rem,7vw,6rem)] leading-none font-black">BANZ-{pad(justWon.id)}</p>
+              <p className="text-[1.25rem] font-semibold text-saffron-ink">{lottery.prizeName[justWon.place]} goes to</p>
+              <p className="font-mono text-[clamp(3rem,7vw,6rem)] leading-none font-black text-heading">BANZ-{pad(justWon.id)}</p>
               <p className="mt-2 font-display text-[clamp(1.75rem,3vw,2.75rem)]">{justWon.first}</p>
             </div>
           ) : (
-            <p className="text-[1.5rem] text-on-dark/80">Scan the QR code and enter your membership number to join the draw.</p>
+            <p className="text-[1.5rem] text-ink-soft">Scan the QR code and enter your membership number to join the draw.</p>
           )}
         </div>
 
@@ -267,7 +416,7 @@ export function LotteryScreen() {
           {[1, 2, 3].map((p) => {
             const w = revealed(p);
             return (
-              <li key={p} className={`flex items-center gap-5 rounded-2xl px-5 py-4 ${p === 1 ? "bg-gold text-maroon-deep" : "bg-white/10 ring-1 ring-white/20"}`}>
+              <li key={p} className={`flex items-center gap-5 rounded-2xl px-5 py-4 ${p === 1 ? "bg-maroon text-on-dark" : "bg-white ring-1 ring-line"}`}>
                 <span className="w-28 shrink-0 font-sans text-[1.25rem] font-black uppercase italic">{lottery.prizeName[p]}</span>
                 {w ? (
                   <span className="text-[1.5rem]">
